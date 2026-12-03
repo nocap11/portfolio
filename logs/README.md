@@ -6,10 +6,17 @@
 
 최근 것이 위에 있습니다. 날짜는 해당 PR 이 병합된 날입니다.
 
+- [2026-11-25 · 사례 목록 최근 수정순 — '수정' 의 범위를 감사 기록으로 넓히기](2026-11-25-ispot-case-list-recent-order.md)
+- [2026-11-20 · 팀원 PR 을 main 에 합치며 리뷰에서 찾은 오류 3건 고치기](2026-11-20-ispot-teammate-pr-review-fixes.md)
+- [2026-11-19 · 아이 앱 질문 발송 예약 — 스케줄러 없이 읽을 때 거르기](2026-11-19-ispot-scheduled-child-questions.md)
+- [2026-11-13 · 회차 삭제 권한 — 화면에서만 막던 것을 서버에서](2026-11-13-ispot-session-delete-permission.md)
 - [2026-11-04 · AI 분석 결과를 두 번에 나눠 저장하기](2026-11-04-ispot-analysis-two-step-save.md)
 - [2026-11-03 · 회원가입 — 이메일 인증번호 → 대기 신청 → 관리자 승인](2026-11-03-ispot-signup-approval.md)
+- [2026-11-02 · 다음 상담 체크리스트에 공식 근거 붙이기 — RAG 연동](2026-11-02-ispot-followup-rag-checklist.md)
 - [2026-11-02 · 아동 · 가족 실명과 생년월일을 암호화해 저장하기](2026-11-02-ispot-personal-info-encryption.md)
+- [2026-10-29 · 사람이 확인하는 단계 지키기 — 승인 풀기 · 위험도 판단 · 단계 잠금](2026-10-29-ispot-review-gates.md)
 - [2026-10-23 · 시연 서버 배포 스크립트 — 저장소로 옮기기 · 스스로 다시 시작 · GPU](2026-10-23-ispot-deploy-script.md)
+- [2026-10-22 · 외부 AI 로 보내기 전 이름 가리기 — 긴 글 · 화자 표식 · 대괄호 빈틈](2026-10-22-ispot-outbound-masking-gaps.md)
 - [2026-10-20 · AI 분석의 시간 초과와 늦게 끝난 결과 다루기](2026-10-20-ispot-ai-timeout.md)
 - [2026-10-19 · 늦게 온 응답이 다른 회차 · 다른 계정의 화면을 덮는 문제](2026-10-19-ispot-stale-responses.md)
 - [2026-10-06 · 테스트를 PostgreSQL 에서도 돌리기](2026-10-06-ispot-postgres-tests.md)

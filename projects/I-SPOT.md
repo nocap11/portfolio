@@ -32,8 +32,8 @@ AI 는 참고 정보만 냅니다. 학대 여부 같은 최종 판단은 상담�
 
 | 영역 | 내가 한 일 | 팀원의 산출물 |
 | --- | --- | --- |
-| Backend | 사례 · 회차 · 음성 · 원문 · 분석 · 요약 · 문서 API, 권한, 회차 상태 전이, 계정 보안, 감사 로그, 실명 암호화, 처리 대기 업무 · 위험도 판단 · 신호 이력 · 법령 질문 API | 아이 앱 · 알림 · 일정 · 문서함 API, 상담 본문 암호화 |
-| AI 연결 | STT · AI 어댑터, LangGraph Agent 골격, 결과 계약 검증, 시간 초과 · 실패 처리, 검색 근거(RAG)를 다음 상담 체크리스트에 연결 | STT 엔진 · 화자 분리, 학대 분류 모델 · LLM 분석 파이프라인, RAG 색인 · 검색 |
+| Backend | 사례 · 회차 · 음성 · 원문 · 분석 · 요약 · 문서 API, 권한, 회차 상태 전이, 계정 보안, 감사 로그, 실명 암호화, 처리 대기 업무 · 위험도 판단 · 신호 이력 · 법령 질문 API, 아이 앱 질문 발송 예약 | 아이 앱 · 알림 · 일정 · 문서함 API, 상담 본문 암호화 |
+| AI 연결 | STT · AI 어댑터, LangGraph Agent 골격, 결과 계약 검증, 시간 초과 · 실패 처리, 검색 근거(RAG)를 다음 상담 체크리스트에 연결, 외부 전송 전 가리기의 회귀 시험과 실제 모델 확인 | STT 엔진 · 화자 분리, 학대 분류 모델 · LLM 분석 파이프라인, 외부 전송 전 가리기 모듈, RAG 색인 · 검색 |
 | 상담사 웹 | 서버 연결 계층(요청 · 타입 · 데이터 훅), 로그인부터 일지 승인까지 화면 연결 | 화면 디자인, 그 밖의 화면 구현 |
 | 운영 | GitHub Actions CI, AWS 시연 서버 배포 스크립트 | |
 
@@ -74,10 +74,16 @@ flowchart LR
 - 원문을 고치면 새 버전이 생기고, AI 분석은 자신이 읽은 원문 버전을 기록합니다.
 - 상담사가 고친 요약은 재분석이 덮어쓰지 않습니다.
 - 승인한 요약과 일지는 바로 고칠 수 없습니다. '승인 풀기' 를 거쳐 고친 뒤 다시 승인합니다([#54][pr54]).
+- AI 가 낸 유형별 심각도(1 ~ 5)와 상담원의 위험도 판단(상 · 중 · 하)을 따로 저장합니다. 판단을 저장할 때 그 시점의 AI 제안 값을 같은 행에 적어 두고, 두 값을 서로 바꾸는 규칙은 두지 않았습니다([#51][pr51] · [#119][pr119]).
+- 회차 삭제는 담당 상담사면 원문 확정 전 회차만, 그 뒤는 관리자만 할 수 있습니다. 화면만 관리자에게 열어 두고 서버는 상태와 상관없이 받던 것을 서버에서 막았습니다([#177][pr177]).
+
+화면이 지키는 것도 있습니다. 단계 표시는 끝난 단계와 지금 할 단계만 누를 수 있고([#92][pr92]), 위험도 판단을 고르기 전에는 요약 · 일지 작성으로 넘어가지 않습니다([#119][pr119]). 단계 순서는 서버의 상태 전이가 함께 지키지만, '판단을 고른 뒤에만 다음 단계' 는 화면만 지킵니다. 서버는 판단 없이 요약을 승인하는 요청을 거절하지 않습니다.
 
 ### 검증
 
-로그인부터 승인까지 한 번에 도는 [흐름 테스트][t-e2e], [요약 검수 테스트][t-summary](재분석 뒤 수정본 보존 · 승인 뒤 수정 거절 · 승인 풀기 뒤 다시 승인), [분석 테스트][t-analysis].
+로그인부터 승인까지 한 번에 도는 [흐름 테스트][t-e2e], [요약 검수 테스트][t-summary](재분석 뒤 수정본 보존 · 승인 뒤 수정 거절 · 승인 풀기 뒤 다시 승인), [분석 테스트][t-analysis], [위험도 판단][t-risk] · [회차 전체 판단][t-overall-risk], [회차 삭제 권한][t-sessions].
+
+경과: [검수 단계 지키기](../logs/2026-10-29-ispot-review-gates.md) · [회차 삭제 권한](../logs/2026-11-13-ispot-session-delete-permission.md)
 
 ## 사례 2. 팀원이 만든 AI 모듈을 같은 계약 뒤에 연결하기
 
@@ -92,16 +98,17 @@ STT 와 AI 분석은 다른 팀원이 만들었고, 석 달 동안 구현이 여
 - **운영 잠금.** 상담 원문이 가려지지 않은 채 외부로 나갈 수 있는 경로는 운영 설정에서 서버가 시작을 거부합니다. 켜려면 허용 설정을 따로 적어야 합니다([#43][pr43] · [#50][pr50]).
 - **시간 초과와 늦은 결과.** 분석 요청은 `202` 로 받고 화면이 상태를 조회합니다. 제한 시간을 넘기면 `AI_TIMEOUT` 으로 마감하고, 이미 실패로 마감한 회차를 늦게 끝난 분석이 덮어쓰지 않도록 '아직 그 작업을 기다리는 회차일 때만' 저장합니다([#62][pr62] · [#68][pr68]).
 - **먼저 필요한 값부터 저장.** 5분 녹음의 분석에 56 ~ 79초가 걸려 다음 화면이 늦게 떴습니다. 설계 제안서([#152][pr152])를 올려 팀이 확인하게 하고, 위험 신호 확인에 필요한 값을 먼저 저장해 회차를 넘기고 문서 초안은 뒤에 채우도록 바꿨습니다. 초안만 실패한 경우의 상태도 따로 뒀습니다([#154][pr154]).
+- **검색 근거(RAG)를 다음 상담 체크리스트에 연결([#125][pr125]).** 팀원이 만든 공식 근거 검색 패키지를 Backend 와 화면에 이었습니다. 질문은 한 곳에서만 만들고, 검색 결과는 검토를 통과한 것만 근거로 붙입니다. 재분석과 겹치면 예전 분석의 결과가 새 결과를 덮는 경합이 교차검증에서 나와, 작업을 차지하는 UPDATE 에 '더 새 분석이 없음' 조건을 함께 넣어 막았습니다. 기본은 꺼져 있습니다.
 
 ### 검증
 
-외부 API 없이 가짜 모듈로 확인합니다. [LangGraph 어댑터][t-lg] · [그래프][t-graph] · [modeling 어댑터][t-modeling] · [늦은 결과 버리기][t-late] · [먼저 저장][t-signals].
+외부 API 없이 가짜 모듈로 확인합니다. [LangGraph 어댑터][t-lg] · [그래프][t-graph] · [modeling 어댑터][t-modeling] · [늦은 결과 버리기][t-late] · [먼저 저장][t-signals] · [체크리스트][t-followup].
 
-경과: [LangGraph Agent 골격](../logs/2026-09-29-ispot-langgraph-agent.md) · [시간 초과와 늦은 결과](../logs/2026-10-20-ispot-ai-timeout.md) · [두 번에 나눠 저장](../logs/2026-11-04-ispot-analysis-two-step-save.md)
+경과: [LangGraph Agent 골격](../logs/2026-09-29-ispot-langgraph-agent.md) · [시간 초과와 늦은 결과](../logs/2026-10-20-ispot-ai-timeout.md) · [두 번에 나눠 저장](../logs/2026-11-04-ispot-analysis-two-step-save.md) · [RAG 연동](../logs/2026-11-02-ispot-followup-rag-checklist.md)
 
 ### 지금 상태
 
-LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외부 호출 금지' 검사까지 만들었고 노드 본문은 비어 있습니다. 실제 분석 경로는 팀원의 modeling 파이프라인을 어댑터로 연결한 것입니다.
+LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외부 호출 금지' 검사까지 만들었고 노드 본문은 비어 있습니다. 실제 분석 경로는 팀원의 modeling 파이프라인을 어댑터로 연결한 것입니다. RAG 체크리스트는 가짜 LLM 으로만 시험했고 서버 기본값은 꺼짐입니다.
 
 ## 사례 3. 코드 리뷰에서 찾은 오류를 재현 테스트부터 고치기
 
@@ -118,6 +125,8 @@ LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외�
 
 같은 방식으로 이어서 고친 것: 감사 로그의 접속 IP 를 요청 헤더로 속이지 못하게([#25][pr25]), NUL 글자와 깨진 유니코드 입력을 `422` 로 거절([#63][pr63]), 다시 요청한 작업을 멈춤 판정이 마감하지 않게([#68][pr68]).
 
+팀원의 PR 을 `main` 에 합치면서 리뷰에서 찾은 오류 3건도 고쳤습니다([#192][pr192] · [기록](../logs/2026-11-20-ispot-teammate-pr-review-fixes.md)).
+
 ## 사례 4. 개인 식별 정보 보호
 
 ### 문제
@@ -130,14 +139,15 @@ LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외�
 - **검색.** 이름으로 찾을 수 있도록 HMAC-SHA256 색인을 따로 두되, 정확히 같은 이름만 찾습니다. 색인 키가 암호화 키와 같으면 서버가 시작하지 않습니다.
 - **열람.** 실명은 일반 사례 응답에 싣지 않고 전용 API 로만 주며, 부를 때마다 열람 기록을 남깁니다. 기록에는 값이 아니라 칸 이름과 사례 ID 만 적습니다.
 - **외부 AI([#138][pr138]).** 상담 글을 외부 LLM 으로 보내기 전 이름을 가리는 단계에 사례의 등록 실명을 넘깁니다. 이름은 메모리에서만 풀어 씁니다.
+- **가리기의 빈틈([#69][pr69] · [#71][pr71] · [#72][pr72]).** 외부로 보내기 전 가리기 모듈은 팀원의 것이고, 수정도 팀원이 했습니다. 제가 한 일은 그 수정을 `main` 에 반영하고, CI 에서 도는 회귀 시험 20건을 만들고, 판마다 실제 이름 인식 모델과 합성 글로 돌려 확인한 것입니다. 긴 글의 뒷부분이 가려지지 않던 것, 화자 표식을 이름으로 잘못 봐 분석이 막히던 것, 줄 머리 대괄호 안의 이름이 검사에서 빠지던 것을 차례로 막았습니다.
 - **로그.** 서버 접속 기록에 쿼리 값을 남기지 않고([#64][pr64]), 오류 기록에서 예외 문구를 뺍니다([#68][pr68]). 상담 발화가 로그로 새지 않게 하기 위해서입니다.
 - **운영.** 운영 서버는 키가 없으면 시작하지 않고, 배포 스크립트가 그 전에 멈춥니다.
 
 ### 검증
 
-[실명 저장 · 열람][t-pii] · [외부 AI 가리기][t-known] · [접속 기록][t-accesslog] · [오류 기록][t-logtext]. 상담 본문 칸의 암호화는 팀원이 이어서 구현했습니다.
+[실명 저장 · 열람][t-pii] · [외부 AI 가리기][t-known] · [긴 글 가리기][t-ner] · [남은 것 다시 가리기][t-residual] · [접속 기록][t-accesslog] · [오류 기록][t-logtext]. 상담 본문 칸의 암호화는 팀원이 이어서 구현했습니다.
 
-경과: [개발 기록](../logs/2026-11-02-ispot-personal-info-encryption.md)
+경과: [실명 암호화](../logs/2026-11-02-ispot-personal-info-encryption.md) · [외부 AI 로 보내기 전 가리기](../logs/2026-10-22-ispot-outbound-masking-gaps.md)
 
 ## 사례 5. 계정 보안과 가입 승인
 
@@ -160,6 +170,17 @@ LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외�
 2026-11-27 `main` 의 [CI 실행 기록][ci-run]: PostgreSQL 2,284개 통과 · 1개 건너뜀, SQLite 2,281개 통과 · 4개 건너뜀.
 
 경과: [PostgreSQL 테스트](../logs/2026-10-06-ispot-postgres-tests.md) · [배포 스크립트](../logs/2026-10-23-ispot-deploy-script.md)
+
+## 사례 7. 새 장치를 들이지 않고 있는 구조로 풀기
+
+11월에 들어온 요구 두 가지는, 처음 떠오른 방법보다 이미 있는 구조를 쓰는 쪽이 단순했습니다.
+
+- **사례 목록 최근 수정순([#203][pr203] → [#205][pr205]).** 고친 사례가 목록 맨 위로 오게 하는 일입니다. 처음에는 '수정' 을 사례 정보 · 개인 식별 정보 · 기관 서식 저장으로 좁게 잡았고, 배포 뒤 요약과 문서를 고쳐도 순서가 그대로인 것을 보고 범위를 다시 잡았습니다. 저장하는 60곳에 코드를 넣는 대신, 저장할 때마다 이미 남기던 [감사 기록][audit-service]이 커밋 직전에 그 사례의 수정 시각을 올리게 했습니다. 사례 행을 마지막에 잡는 것은, 요청마다 잠그는 순서가 달라져 PostgreSQL 에서 서로 기다리는 일을 피하기 위해서입니다.
+- **아이 앱 질문 발송 예약([#173][pr173]).** 스케줄러를 두지 않았습니다. 아이 앱은 홈을 열 때 질문을 받아 가므로, 질문 묶음에 '언제부터 보이는지' 를 적고 읽을 때 거르면 됩니다. 작업 큐가 없는 서버에서도 재시작에 예약이 사라지지 않습니다. 아이 앱 API 는 팀원이 만든 것이고, 그 위에 예약 · 취소를 더했습니다.
+
+검증: [사례 목록 순서][t-case-sort] · [발송 예약][t-schedule]. 발송 예약은 서비스 코드 11곳을 하나씩 망가뜨려 시험이 모두 잡는지 확인했습니다.
+
+경과: [사례 목록 최근 수정순](../logs/2026-11-25-ispot-case-list-recent-order.md) · [발송 예약](../logs/2026-11-19-ispot-scheduled-child-questions.md)
 
 ## 상담사 웹 연결
 
@@ -209,6 +230,7 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [cw-client]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/api/client.ts
 [cw-types]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/api/types.ts
 [cw-remote]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/data/useRemote.ts
+[audit-service]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/services/audit_service.py
 
 [t-e2e]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_e2e_flow.py
 [t-summary]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_summary_review.py
@@ -230,6 +252,14 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [t-password]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_password_policy.py
 [t-signup]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_signup.py
 [t-signup-races]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_signup_races.py
+[t-risk]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_risk_assessments.py
+[t-overall-risk]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_overall_risk_assessment.py
+[t-sessions]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_sessions.py
+[t-followup]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_followup_checklist.py
+[t-ner]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_modeling_ner_windows.py
+[t-residual]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_modeling_gateway_residual.py
+[t-case-sort]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_case_list_sort.py
+[t-schedule]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_child_app_schedule.py
 
 [pr10]: https://github.com/jeongin721/I-SPOT/pull/10
 [pr13]: https://github.com/jeongin721/I-SPOT/pull/13
@@ -243,16 +273,28 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [pr43]: https://github.com/jeongin721/I-SPOT/pull/43
 [pr46]: https://github.com/jeongin721/I-SPOT/pull/46
 [pr50]: https://github.com/jeongin721/I-SPOT/pull/50
+[pr51]: https://github.com/jeongin721/I-SPOT/pull/51
 [pr54]: https://github.com/jeongin721/I-SPOT/pull/54
 [pr58]: https://github.com/jeongin721/I-SPOT/pull/58
 [pr62]: https://github.com/jeongin721/I-SPOT/pull/62
 [pr63]: https://github.com/jeongin721/I-SPOT/pull/63
 [pr64]: https://github.com/jeongin721/I-SPOT/pull/64
 [pr68]: https://github.com/jeongin721/I-SPOT/pull/68
+[pr69]: https://github.com/jeongin721/I-SPOT/pull/69
+[pr71]: https://github.com/jeongin721/I-SPOT/pull/71
+[pr72]: https://github.com/jeongin721/I-SPOT/pull/72
 [pr76]: https://github.com/jeongin721/I-SPOT/pull/76
 [pr79]: https://github.com/jeongin721/I-SPOT/pull/79
+[pr92]: https://github.com/jeongin721/I-SPOT/pull/92
+[pr119]: https://github.com/jeongin721/I-SPOT/pull/119
+[pr125]: https://github.com/jeongin721/I-SPOT/pull/125
 [pr127]: https://github.com/jeongin721/I-SPOT/pull/127
 [pr138]: https://github.com/jeongin721/I-SPOT/pull/138
 [pr139]: https://github.com/jeongin721/I-SPOT/pull/139
 [pr152]: https://github.com/jeongin721/I-SPOT/pull/152
 [pr154]: https://github.com/jeongin721/I-SPOT/pull/154
+[pr173]: https://github.com/jeongin721/I-SPOT/pull/173
+[pr177]: https://github.com/jeongin721/I-SPOT/pull/177
+[pr192]: https://github.com/jeongin721/I-SPOT/pull/192
+[pr203]: https://github.com/jeongin721/I-SPOT/pull/203
+[pr205]: https://github.com/jeongin721/I-SPOT/pull/205
