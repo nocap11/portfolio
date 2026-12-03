@@ -32,10 +32,10 @@ AI 는 참고 정보만 냅니다. 학대 여부 같은 최종 판단은 상담�
 
 | 영역 | 내가 한 일 | 팀원의 산출물 |
 | --- | --- | --- |
-| Backend | 사례 · 회차 · 음성 · 원문 · 분석 · 요약 · 문서 API, 권한, 회차 상태 전이, 계정 보안, 감사 로그, 실명 암호화, 처리 대기 업무 · 위험도 판단 · 신호 이력 · 법령 질문 API, 아이 앱 질문 발송 예약 | 아이 앱 · 알림 · 일정 · 문서함 API, 상담 본문 암호화 |
-| AI 연결 | STT · AI 어댑터, LangGraph Agent 골격, 결과 계약 검증, 시간 초과 · 실패 처리, 검색 근거(RAG)를 다음 상담 체크리스트에 연결, 외부 전송 전 가리기의 회귀 시험과 실제 모델 확인 | STT 엔진 · 화자 분리, 학대 분류 모델 · LLM 분석 파이프라인, 외부 전송 전 가리기 모듈, RAG 색인 · 검색 |
-| 상담사 웹 | 서버 연결 계층(요청 · 타입 · 데이터 훅), 로그인부터 일지 승인까지 화면 연결 | 화면 디자인, 그 밖의 화면 구현 |
-| 운영 | GitHub Actions CI, AWS 시연 서버 배포 스크립트 | |
+| Backend | 사례 · 회차 · 음성 · 원문 · 분석 · 요약 · 문서 API, 권한, 회차 상태 전이, 계정 보안, 감사 로그, 실명 암호화, 처리 대기 업무 · 위험도 판단 · 신호 이력 · 음성 다시 듣기 · 법령 질문 API, 아이 앱 질문 발송 예약 | 아이 앱 · 알림 · 일정 · 문서함 API, 상담 본문 암호화 |
+| AI 연결 | STT · AI 어댑터, LangGraph Agent 골격, 결과 계약 검증, 시간 초과 · 실패 처리, 검색 근거(RAG)를 다음 상담 체크리스트에 연결, 외부 전송 전 가리기의 회귀 시험과 실제 모델 확인, 음성 참고 표시 · 법령 질문 모듈을 API 로 연결 | STT 엔진 · 화자 분리, 학대 분류 모델 · LLM 분석 파이프라인, 외부 전송 전 가리기 모듈, RAG 색인 · 검색, 음성 참고 표시 모듈, 법령 질문 응답 모듈 |
+| 상담사 웹 | 서버 연결 계층(요청 · 타입 · 데이터 훅), 로그인부터 일지 승인까지 화면 연결, 바뀐 디자인 반영, STT 검수 화면의 다시 듣기 · 문단 보기 | 화면 디자인, 원본 화면 코드, 그 밖의 화면 구현 |
+| 통합 · 운영 | 팀 브랜치 통합, GitHub Actions CI, 팀 모듈을 담는 서버 이미지, AWS 시연 서버 배포 스크립트 | |
 
 ## 구조
 
@@ -182,13 +182,48 @@ LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외�
 
 경과: [사례 목록 최근 수정순](../logs/2026-11-25-ispot-case-list-recent-order.md) · [발송 예약](../logs/2026-11-19-ispot-scheduled-child-questions.md)
 
+## 사례 8. 화면과 팀 모듈 사이에 놓은 API
+
+10월 말에 화면과 팀원의 모듈이 Backend 에 붙을 자리 네 곳을 만들었습니다.
+
+- **신호 이력([#99][pr99]).** 사례 화면이 회차별 추이를 그리려면 회차마다 분석과 판단을 따로 불러, 요청이 회차 수의 두 배로 나갔습니다. 사례 하나의 모든 회차를 한 번에 모아 주는 [읽기 전용 API][signal-history] 를 뒀습니다. AI 를 새로 돌리지 않고 저장된 값만 읽으며, 쿼리 수는 회차 수에 따라 늘지 않습니다.
+- **음성 다시 듣기([#103][pr103]).** 토큰을 주소에 넣지 않았습니다. 접속 기록과 브라우저 기록에 남기 때문입니다. `<audio>` 태그는 요청 헤더를 붙이지 못하므로, 화면이 헤더를 붙여 파일을 받은 뒤 브라우저 안의 임시 주소로 재생합니다.
+- **음성 참고 표시([#108][pr108]).** 팀원의 모듈이 아동 발화의 떨림 · 웅얼거림 · 작게 말함을 구간별로 표시합니다. 모듈이 실패하거나 이상한 값을 내도 회차의 진행은 막지 않고 '분석 불가' 로 남깁니다. 느린 옛 분석이 새 분석보다 늦게 저장되면 조회가 옛 결과로 되돌아가는 것이 교차검증에서 나와, 조회 기준을 저장 시각에서 원문 버전으로 바꿨습니다.
+- **법령 질문([#109][pr109]).** 팀원의 질문 응답 모듈을 화면이 쓸 창구입니다. 질문과 답을 저장하지 않고, 감사 기록에도 질문 원문을 넣지 않습니다. 사용자별 분당 한도와 서버 전체의 동시 실행 수 제한을 뒀습니다. 제한 시간을 넘긴 작업이 뒤에서 도는데 자리를 먼저 돌려줘 실제 작업 수가 상한을 넘는 것이 교차검증에서 나와, 작업이 끝날 때 돌려주게 고쳤습니다.
+
+검증: [신호 이력][t-signal-history] · [음성 파일][t-audio] · [음성 참고 표시][t-voice-marks] · [법령 질문][t-law-guide]. 음성 참고 표시 모듈과 법령 질문 응답 모듈은 팀원의 산출물이고, 음성 참고 표시는 서버 기본값이 꺼짐입니다.
+
+경과: [API 네 개](../logs/2026-10-28-ispot-apis-for-screens.md)
+
+## 팀 산출물 통합
+
+팀원들이 각자 만든 것을 한 저장소에서 함께 돌게 하는 일을 맡았습니다. 기준은 팀원이 쓰고 있는 것은 살리고, 팀원의 코드는 위치와 연결만 맞춘다는 것이었습니다.
+
+- **처음 통합([#6][pr6]).** 9월 초의 산출물은 브랜치마다 따로 있었고, 공통 조상이 README 커밋 하나뿐이라 코드를 한 줄도 공유하지 않았습니다. 235파일 · 커밋 58개 · 작성자 4명의 작업을 한 트리로 모았습니다. PR 이 열려 있는 동안 생긴 것까지 충돌 11건을 풀었고, 팀원 커밋의 이름이 남도록 squash 가 아닌 일반 merge 를 요청했습니다. 파일 복사로 들어와 저작자가 도구 이름으로 적혀 있던 팀원의 2,462줄은 원본 커밋을 이력에 편입해 되살렸습니다.
+- **CI 복구([#21][pr21]).** 9월 22일부터 모든 브랜치의 CI 가 lint 에서 멈춰 있었고, 같은 줄 때문에 `backend/` 폴더만 떼어 놓으면 서버가 뜨지 않았습니다. 모듈을 처음 쓸 때 불러오고, 없으면 그 칸만 비우게 고쳤습니다. 팀원의 코드라 동작은 바꾸지 않았고 확인을 요청했습니다.
+- **`develop` 을 `main` 으로([#26][pr26]).** PR 10개 · 커밋 135개를 합쳤습니다. 합친 결과의 트리가 CI 를 통과한 `develop` 과 같은 것을 확인하고, 팀원이 알아야 할 변경(실행 옵션, 환경 변수, 바뀐 오류 응답 13가지, 마이그레이션)을 PR 설명에 모았습니다.
+- **결과 계약 맞추기([#49][pr49] · [#78][pr78]).** 팀원의 AI 가 만드는 값 가운데 계약에 없어 버려지던 4개를 선택 필드로 더했습니다. 옛 결과는 빈 배열로 읽히고, 심각도 값은 `true` 나 `"3"` 이 숫자로 조용히 바뀌어 저장되지 않게 정수만 받습니다. 문서 · 모델 · 화면에서 서로 다르던 학대 유형 표기는 팀원과 합의해 영문 값으로 정했습니다. 변환은 계약의 경계에서만 하고 팀원의 파이프라인 안은 그대로 둡니다. 경계 코드는 팀원의 폴더에 있어 리뷰를 받았습니다.
+- **팀 모듈을 서버 이미지에 담기([#74][pr74] · [#77][pr77]).** 시연 서버에서 실제 모델을 켜자 첫 분석이 `No module named 'ai'` 로 막혔습니다. 이미지를 `backend/` 폴더만으로 만들고 있었기 때문입니다. 빌드 기준을 저장소 맨 위로 옮기고, [`.dockerignore`][dockerignore] 를 '전부 빼고 필요한 것만 넣는' 꼴로 둬 비밀 값 · 로컬 환경 · 모델 파일이 이미지에 들어가지 않게 했습니다. 모델과 STT 패키지는 빌드 옵션을 줄 때만 깔아, 기본 이미지는 326MB 로 거의 그대로이고 모델을 담으면 1.83GB 입니다. 배포 스크립트는 설정과 빌드 옵션이 어긋나면 멈춥니다.
+- **팀원 브랜치 반영.** 웹 업로드로 저장소 맨 위에 흩어진 화면 파일 60개를 원래 구조로 옮기고([#32][pr32]), 팀원의 PR 에 `main` 을 합치며 리뷰 수정을 얹었습니다([#192][pr192]).
+
+검증: [이미지 구성][t-image] · [선택 필드 계약][t-optional] · [modeling 어댑터][t-modeling].
+
+경과: [통합 전 점검](../logs/2026-09-04-ispot-integration-review.md) · [통합 PR 과 그 뒤](../logs/2026-09-11-ispot-team-branch-integration.md)
+
 ## 상담사 웹 연결
 
-Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API 에 연결하는 일도 맡았습니다.
+Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API 에 연결하는 일도 맡았습니다. 병합된 PR 118개 가운데 46개는 화면 쪽 폴더를 바꾸고 `backend/` 는 바꾸지 않은 것입니다. 화면 디자인은 팀원의 산출물이고, 제가 한 일은 그 화면이 실제 서버로 움직이게 하는 것입니다.
 
-- 요청 · 오류 규약 · 토큰을 한곳에서 다루는 [client][cw-client], API 계약과 맞춘 [타입][cw-types], 화면별 데이터 훅.
-- 로그인부터 상담일지 승인까지 화면 연결. 처음 화면은 [#23][pr23], 새로 바뀐 화면은 [#33][pr33] 부터 [#46][pr46] 사이의 연결 PR 들입니다.
-- **늦게 온 응답이 화면을 덮는 문제([#58][pr58]).** 저장 · 승인 요청을 보낸 뒤 회차나 로그인이 바뀌면, 늦게 도착한 응답이 다른 회차 · 다른 계정의 화면에 반영되거나 다음 요청으로 이어졌습니다. 요청할 때 `대상 · 세대 · 토큰` 을 묶은 표를 잡고, 응답이 왔을 때 셋이 모두 같을 때만 반영하는 [공통 장치][cw-remote]로 막았습니다. 경과: [개발 기록](../logs/2026-10-19-ispot-stale-responses.md)
+- **첫 연결([#23][pr23]).** 팀원이 만든 화면에서 목업 데이터를 부르던 자리를 API 호출로 바꿔, 로그인부터 상담일지 승인까지 실제 서버로 움직이게 했습니다. 연결하고 나서야 보인 문제도 고쳤습니다. 실패한 회차와 대기 중인 회차가 모두 '처리 중' 으로 보였고, 실패한 회차에는 다시 시도할 단추가 없었습니다.
+- **화면과 분리한 연결 계층([#33][pr33] · [#35][pr35]).** 10월에 팀이 앱을 새 디자인으로 바꾸기로 해, 서버와 말하는 부분을 화면 밖으로 뺐습니다. 요청 · 오류 규약 · 토큰을 한곳에서 다루는 [client][cw-client], API 계약과 맞춘 [타입][cw-types], 화면을 옮기지 않고 상태만 돌려주는 데이터 훅(예: [원문 검수][cw-transcript])입니다. Backend 에 없는 값은 다른 값으로 대신하지 않고 `—` 로 보입니다. 나머지 화면은 [#46][pr46] 까지의 PR 로 이었습니다.
+- **디자인이 다시 바뀌었을 때([#73][pr73]).** 45개 화면 가운데 서버 API 가 있는 화면을 옮기면서, 훅은 두고 디자인의 차이만 반영했습니다. 디자인이 승인 단추와 AI 표시를 없앤 곳, AI 제안을 미리 골라 둔 곳은 팀이 정하기 전이라 기존 동작을 유지하고 PR 설명에 표로 적었습니다.
+- **STT 검수 화면([#110][pr110] · [#141][pr141]).** 그 발화부터 다시 듣기, 아동 발화의 음성 참고 표시, 같은 화자가 이어 말한 발화를 문단으로 묶어 보기를 넣었습니다. 문단의 화자를 바꿨다 되돌리면 이웃 발화의 화자까지 바뀌어 저장되는 것이 교차검증에서 나와, 저장된 화자도 같을 때만 한 문단으로 묶게 했습니다.
+- **늦게 온 응답이 화면을 덮는 문제([#58][pr58]).** 저장 · 승인 요청을 보낸 뒤 회차나 로그인이 바뀌면, 늦게 도착한 응답이 다른 회차 · 다른 계정의 화면에 반영되거나 다음 요청으로 이어졌습니다. 요청할 때 `대상 · 세대 · 토큰` 을 묶은 표를 잡고, 응답이 왔을 때 셋이 모두 같을 때만 반영하는 [공통 장치][cw-remote]로 막았습니다.
+- **타입 검사와 빌드가 못 잡은 오류([#32][pr32] · [#149][pr149] · [#199][pr199]).** 화면을 옮기면 앱 전체가 비는 것, 두 카드를 동시에 저장하면 고른 항목이 사라지는 것, 자료가 오면 화면이 하얗게 되는 것을 재현해 고쳤습니다. 셋 다 빌드는 통과하는 코드였고, 뒤의 둘은 CI 를 통과해 `main` 에 들어가 있었습니다.
+
+화면에는 자동 시험이 없습니다. 타입 검사와 빌드에 더해, 실제 Backend 를 띄우고 응답을 늦추거나 실패시켜 재현하는 방식으로 확인했습니다.
+
+경과: [연결 계층과 데이터 훅](../logs/2026-10-13-ispot-counselor-web-data-hooks.md) · [늦은 응답](../logs/2026-10-19-ispot-stale-responses.md) · [화면 오류 세 건](../logs/2026-11-24-ispot-screen-bugs-build-missed.md)
 
 ## 일하는 방식
 
@@ -203,6 +238,7 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 - 실제 상담 데이터로 검증하지 않았습니다. 개발과 시연은 가상 사례로 했고, 모델 품질 평가는 팀원 담당 영역입니다.
 - 음성 파일은 서버 디스크에 저장합니다. 객체 저장소로 옮기지 않았습니다.
 - LangGraph Agent 는 구조만 있고 노드 본문이 비어 있습니다.
+- 상담사 웹에는 자동 시험과 훅 규칙 검사가 없습니다. 타입 검사 · 빌드 · 브라우저 확인에 기대고 있고, 그 틈으로 화면이 비는 오류가 `main` 에 들어간 적이 있습니다([기록](../logs/2026-11-24-ispot-screen-bugs-build-missed.md)).
 - modeling 경로는 외부로 보내기 전 가리기가 완전하지 않아 운영 설정에서 기본으로 잠겨 있습니다.
 
 ## 개발 도구 활용
@@ -231,6 +267,9 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [cw-types]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/api/types.ts
 [cw-remote]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/data/useRemote.ts
 [audit-service]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/services/audit_service.py
+[signal-history]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/services/signal_history_service.py
+[dockerignore]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/.dockerignore
+[cw-transcript]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/data/useTranscriptReview.ts
 
 [t-e2e]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_e2e_flow.py
 [t-summary]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_summary_review.py
@@ -260,18 +299,30 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [t-residual]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_modeling_gateway_residual.py
 [t-case-sort]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_case_list_sort.py
 [t-schedule]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_child_app_schedule.py
+[t-signal-history]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_signal_history.py
+[t-audio]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_audio.py
+[t-voice-marks]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_voice_marks_backend.py
+[t-law-guide]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_law_guide.py
+[t-image]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_backend_image.py
+[t-optional]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_ai_contract_optional_fields.py
 
+[pr6]: https://github.com/jeongin721/I-SPOT/pull/6
 [pr10]: https://github.com/jeongin721/I-SPOT/pull/10
 [pr13]: https://github.com/jeongin721/I-SPOT/pull/13
 [pr19]: https://github.com/jeongin721/I-SPOT/pull/19
+[pr21]: https://github.com/jeongin721/I-SPOT/pull/21
 [pr23]: https://github.com/jeongin721/I-SPOT/pull/23
 [pr25]: https://github.com/jeongin721/I-SPOT/pull/25
+[pr26]: https://github.com/jeongin721/I-SPOT/pull/26
 [pr28]: https://github.com/jeongin721/I-SPOT/pull/28
 [pr30]: https://github.com/jeongin721/I-SPOT/pull/30
+[pr32]: https://github.com/jeongin721/I-SPOT/pull/32
 [pr33]: https://github.com/jeongin721/I-SPOT/pull/33
+[pr35]: https://github.com/jeongin721/I-SPOT/pull/35
 [pr42]: https://github.com/jeongin721/I-SPOT/pull/42
 [pr43]: https://github.com/jeongin721/I-SPOT/pull/43
 [pr46]: https://github.com/jeongin721/I-SPOT/pull/46
+[pr49]: https://github.com/jeongin721/I-SPOT/pull/49
 [pr50]: https://github.com/jeongin721/I-SPOT/pull/50
 [pr51]: https://github.com/jeongin721/I-SPOT/pull/51
 [pr54]: https://github.com/jeongin721/I-SPOT/pull/54
@@ -283,18 +334,30 @@ Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API
 [pr69]: https://github.com/jeongin721/I-SPOT/pull/69
 [pr71]: https://github.com/jeongin721/I-SPOT/pull/71
 [pr72]: https://github.com/jeongin721/I-SPOT/pull/72
+[pr73]: https://github.com/jeongin721/I-SPOT/pull/73
+[pr74]: https://github.com/jeongin721/I-SPOT/pull/74
 [pr76]: https://github.com/jeongin721/I-SPOT/pull/76
+[pr77]: https://github.com/jeongin721/I-SPOT/pull/77
+[pr78]: https://github.com/jeongin721/I-SPOT/pull/78
 [pr79]: https://github.com/jeongin721/I-SPOT/pull/79
 [pr92]: https://github.com/jeongin721/I-SPOT/pull/92
+[pr99]: https://github.com/jeongin721/I-SPOT/pull/99
+[pr103]: https://github.com/jeongin721/I-SPOT/pull/103
+[pr108]: https://github.com/jeongin721/I-SPOT/pull/108
+[pr109]: https://github.com/jeongin721/I-SPOT/pull/109
+[pr110]: https://github.com/jeongin721/I-SPOT/pull/110
 [pr119]: https://github.com/jeongin721/I-SPOT/pull/119
 [pr125]: https://github.com/jeongin721/I-SPOT/pull/125
 [pr127]: https://github.com/jeongin721/I-SPOT/pull/127
 [pr138]: https://github.com/jeongin721/I-SPOT/pull/138
 [pr139]: https://github.com/jeongin721/I-SPOT/pull/139
+[pr141]: https://github.com/jeongin721/I-SPOT/pull/141
+[pr149]: https://github.com/jeongin721/I-SPOT/pull/149
 [pr152]: https://github.com/jeongin721/I-SPOT/pull/152
 [pr154]: https://github.com/jeongin721/I-SPOT/pull/154
 [pr173]: https://github.com/jeongin721/I-SPOT/pull/173
 [pr177]: https://github.com/jeongin721/I-SPOT/pull/177
 [pr192]: https://github.com/jeongin721/I-SPOT/pull/192
+[pr199]: https://github.com/jeongin721/I-SPOT/pull/199
 [pr203]: https://github.com/jeongin721/I-SPOT/pull/203
 [pr205]: https://github.com/jeongin721/I-SPOT/pull/205

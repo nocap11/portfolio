@@ -34,6 +34,7 @@ Python · FastAPI 기반 백엔드를 개발합니다. API 를 만드는 데서 
 - **개인 식별 정보 보호** — 실명 암호화 저장(AES-256-GCM), 열람 기록, 외부 AI 로 보내기 전 가리기
 - **계정 보안** — 실패 잠금 · 휴면 · 임시 비밀번호 · 강제 로그아웃, 관리자 승인 회원가입
 - **테스트와 배포** — PostgreSQL 에서도 도는 CI, AWS 배포 스크립트
+- **팀 산출물 통합과 상담사 웹 연결** — 공통 조상이 없는 브랜치 통합, 화면과 분리한 서버 연결 계층, 늦게 온 응답 처리
 
 [프로젝트 상세와 구현 근거](projects/I-SPOT.md) · [팀 저장소](https://github.com/jeongin721/I-SPOT) · [병합된 PR 목록](https://github.com/jeongin721/I-SPOT/pulls?q=is%3Apr+author%3Anocap11+is%3Amerged)
 
@@ -41,12 +42,15 @@ Python · FastAPI 기반 백엔드를 개발합니다. API 를 만드는 데서 
 
 문제의 재현, 선택한 방법, 검증 결과와 남은 한계를 작업 단위로 정리합니다.
 
-- [개발 기록 목록 (18건)](logs/README.md)
+- [개발 기록 목록 (22건)](logs/README.md)
 - [2026-11-25 · 사례 목록 최근 수정순 — '수정' 의 범위를 감사 기록으로 넓히기](logs/2026-11-25-ispot-case-list-recent-order.md)
 - [2026-11-04 · AI 분석 결과를 두 번에 나눠 저장하기](logs/2026-11-04-ispot-analysis-two-step-save.md)
 - [2026-11-02 · 아동 · 가족 실명과 생년월일을 암호화해 저장하기](logs/2026-11-02-ispot-personal-info-encryption.md)
+- [2026-10-28 · 화면과 팀 모듈 사이의 API 네 개 — 신호 이력 · 음성 다시 듣기 · 음성 참고 표시 · 법령 질문](logs/2026-10-28-ispot-apis-for-screens.md)
 - [2026-10-22 · 외부 AI 로 보내기 전 이름 가리기 — 긴 글 · 화자 표식 · 대괄호 빈틈](logs/2026-10-22-ispot-outbound-masking-gaps.md)
 - [2026-10-20 · AI 분석의 시간 초과와 늦게 끝난 결과 다루기](logs/2026-10-20-ispot-ai-timeout.md)
+- [2026-10-13 · 화면이 통째로 바뀌어도 남는 서버 연결 — 연결 계층과 데이터 훅](logs/2026-10-13-ispot-counselor-web-data-hooks.md)
 - [2026-09-14 · 코드 리뷰에서 찾은 오류 4건을 재현 테스트부터 고치기](logs/2026-09-14-ispot-review-fixes.md)
+- [2026-09-11 · 공통 조상이 없는 브랜치들을 한 트리로 — 통합 PR 과 그 뒤](logs/2026-09-11-ispot-team-branch-integration.md)
 
 이 저장소는 개인 포트폴리오와 개발 기록을 관리합니다. 팀 전체 산출물과 개인 담당 범위를 구분해 적고, 개발에 AI 코딩 도구를 쓴 사실과 범위는 프로젝트 문서에 밝혔습니다.
