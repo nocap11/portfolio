@@ -41,7 +41,11 @@ Python · FastAPI 기반 백엔드를 개발합니다. API 를 만드는 데서 
 
 문제의 재현, 선택한 방법, 검증 결과와 남은 한계를 작업 단위로 정리합니다.
 
-- [개발 기록 목록](logs/README.md)
-- [2026-09-04 · I-SPOT 산출물 점검과 후속 작업](logs/2026-09-04-ispot-integration-review.md)
+- [개발 기록 목록 (11건)](logs/README.md)
+- [2026-11-04 · AI 분석 결과를 두 번에 나눠 저장하기](logs/2026-11-04-ispot-analysis-two-step-save.md)
+- [2026-11-03 · 회원가입 — 이메일 인증번호 → 대기 신청 → 관리자 승인](logs/2026-11-03-ispot-signup-approval.md)
+- [2026-11-02 · 아동 · 가족 실명과 생년월일을 암호화해 저장하기](logs/2026-11-02-ispot-personal-info-encryption.md)
+- [2026-10-20 · AI 분석의 시간 초과와 늦게 끝난 결과 다루기](logs/2026-10-20-ispot-ai-timeout.md)
+- [2026-09-14 · 코드 리뷰에서 찾은 오류 4건을 재현 테스트부터 고치기](logs/2026-09-14-ispot-review-fixes.md)
 
 이 저장소는 개인 포트폴리오와 개발 기록을 관리합니다. 팀 전체 산출물과 개인 담당 범위를 구분해 적고, 개발에 AI 코딩 도구를 쓴 사실과 범위는 프로젝트 문서에 밝혔습니다.
