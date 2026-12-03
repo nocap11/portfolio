@@ -1,111 +1,254 @@
-# I-SPOT — AI 상담 기록 서비스
+# I-SPOT — 아동 상담 기록 · 분석 보조 서비스
 
-**상태:** 개발 중 · **역할:** Backend 개발 및 팀 산출물 통합 · **기록 기준:** 2026-09-04
+**기간:** 2026-09-01 ~ 2026-11-30 · **팀:** 5명 · **역할:** Backend 담당, 팀 산출물 통합, 상담사 웹 서버 연결, 시연 서버 배포
 
-[팀 저장소](https://github.com/jeongin721/I-SPOT) · [Backend 구현](https://github.com/jeongin721/I-SPOT/tree/6d326cfee34e1ef2b00f0012e532f4cab52151a7/backend) · [통합 PR #6](https://github.com/jeongin721/I-SPOT/pull/6)
+**기록 기준:** 2026-12-03, 팀 저장소 `main` [`d3410bb1`][commit]
 
-## 프로젝트 목적
+[팀 저장소][repo] · [Backend 코드][backend] · [API 계약서][contract] · [내가 올려 병합된 PR 목록][my-prs]
 
-아동 상담 음성을 전사하고 상담 기록 초안을 생성해 상담사의 기록·검수 업무를 지원하는 서비스입니다. AI 결과를 상담사가 확인하고 수정·승인하는 흐름을 유지합니다.
+## 한눈에 보기
 
-핵심 흐름은 사례 선택 → 상담 회차 생성 → 음성 업로드 → 전사 → 원문 검수·확정 → AI 요약 → 수정·승인 → 저장입니다.
+| 항목 | 값 | 비고 |
+| --- | --- | --- |
+| 병합된 PR | 118개 | 팀 전체 병합 202개 중 내가 올린 것 |
+| Backend 커밋 | 322개 | `backend/` 를 바꾼 커밋 520개 중 내 것(머지 커밋 제외) |
+| 테스트 | 2,285개 | Backend pytest, 팀 전체. CI 가 SQLite 와 PostgreSQL 두 DB 에서 실행 |
+| API | 100개 | Backend 엔드포인트, 팀 전체 |
+| DB 마이그레이션 | 39개 | Alembic, 팀 전체 |
+
+숫자는 2026-12-03 에 저장소와 CI 기록에서 직접 센 값입니다. '팀 전체' 라고 적은 것은 혼자 만든 수가 아닙니다.
+
+## 어떤 서비스인가
+
+아동 상담 음성을 글로 옮기고, 위험과 관련된 발화와 학대 유형별 참고 신호를 근거 발화와 함께 보여 주며, 상담 기록 초안을 만들어 상담사의 검수를 돕는 서비스입니다.
+
+AI 는 참고 정보만 냅니다. 학대 여부 같은 최종 판단은 상담사가 하고, 모든 AI 결과는 아래 순서를 거칩니다.
+
+```text
+AI 생성 → 상담사 확인 → 수정 · 제외 → 승인 → 저장
+```
+
+이 원칙이 그대로 Backend 의 제약이 됐습니다. 사람이 확인하는 단계를 건너뛸 수 없어야 하고, 근거 발화가 없는 위험 신호는 저장하지 않으며, 개발과 시연에는 가상 사례만 씁니다.
 
 ## 담당 범위
 
-Backend 담당으로 다음 기능을 구현했습니다.
+| 영역 | 내가 한 일 | 팀원의 산출물 |
+| --- | --- | --- |
+| Backend | 사례 · 회차 · 음성 · 원문 · 분석 · 요약 · 문서 API, 권한, 회차 상태 전이, 계정 보안, 감사 로그, 실명 암호화, 처리 대기 업무 · 위험도 판단 · 신호 이력 · 법령 질문 API | 아이 앱 · 알림 · 일정 · 문서함 API, 상담 본문 암호화 |
+| AI 연결 | STT · AI 어댑터, LangGraph Agent 골격, 결과 계약 검증, 시간 초과 · 실패 처리, 검색 근거(RAG)를 다음 상담 체크리스트에 연결 | STT 엔진 · 화자 분리, 학대 분류 모델 · LLM 분석 파이프라인, RAG 색인 · 검색 |
+| 상담사 웹 | 서버 연결 계층(요청 · 타입 · 데이터 훅), 로그인부터 일지 승인까지 화면 연결 | 화면 디자인, 그 밖의 화면 구현 |
+| 운영 | GitHub Actions CI, AWS 시연 서버 배포 스크립트 | |
 
-- FastAPI와 PostgreSQL 기반 Case/Session API 및 데이터 모델
-- 로그인과 상담사별 사례 접근 권한
-- 음성 업로드와 입력 검증
-- 전사 수정·확정, 버전 관리와 분석에 사용된 버전 추적
-- AI 결과 저장·조회, 상담 요약 수정·승인
-- 문서 생성·조회·수정·승인 API와 Audit Log
-- STT·AI 어댑터, Mock Provider, 테스트, API 문서, 데모 데이터
-
-STT 엔진·AI 요약 및 모델링은 담당 팀원의 산출물입니다. Backend에서는 공통 입출력 규격에 맞춰 호출·검증·저장하는 경로를 다루며, 팀 코드를 모으는 통합 PR을 작성했습니다. 2026-09-04 기준 PR #6은 검토 대기 상태입니다.
-
-## 기술과 구조
-
-Python, FastAPI, PostgreSQL, SQLAlchemy 2.x, Alembic, Pydantic, pytest, Docker, GitHub Actions를 사용합니다.
+## 구조
 
 ```mermaid
 flowchart LR
-    Client[Frontend] --> API[FastAPI]
-    API --> Service[업무 서비스 · 권한 · 상태 전이]
+    Web[상담사 웹 · React] --> API[FastAPI]
+    API --> Service[서비스 계층 · 권한 · 상태 전이 · 감사 로그]
     Service --> DB[(PostgreSQL)]
     Service --> Storage[음성 저장소]
-    Service --> Adapter[STT · AI 어댑터]
-    Adapter --> STT[팀 STT 모듈]
-    Adapter --> AI[팀 AI 파이프라인]
+    Service --> STT[STT 어댑터]
+    Service --> AI[AI 어댑터]
+    STT --> STTModule[팀 STT 모듈]
+    AI --> Mock[mock]
+    AI --> Pipeline[팀 LLM 파이프라인]
+    AI --> Agent[LangGraph Agent]
+    AI --> Modeling[팀 모델링 파이프라인]
 ```
 
-Frontend는 Backend API를 통해 작업을 요청합니다. Backend는 Case/Session을 기준으로 데이터를 관리하며, 외부 결과를 검증한 뒤 상담사가 검수할 수 있는 상태로 저장합니다.
+회차(상담 한 번)는 아래 상태를 차례로 지납니다. `검수 필요` 두 곳은 상담사가 직접 넘겨야 합니다.
 
-## 사례 1. 상담사의 수정·승인과 데이터 일관성
+```text
+음성 업로드 대기 → 원문 변환 대기 → 원문 변환 중 → 원문 검수 필요
+→ AI 분석 대기 → AI 분석 중 → AI 결과 검수 필요 → 승인 완료
+(실패하면 원문 변환 실패 · AI 분석 실패 로 가고, 다시 시도할 수 있음)
+```
+
+기술: Python, FastAPI, Pydantic, SQLAlchemy 2.x, Alembic, PostgreSQL, LangGraph, pytest, React, TypeScript, Vite, Docker, GitHub Actions, AWS.
+
+## 사례 1. 사람이 확인하는 단계를 서버가 강제하기
 
 ### 문제
 
-AI 생성 결과와 상담사의 수정본, 승인된 기록을 구분해야 합니다. 원문을 확정하기 전에 분석을 요청하거나 재분석 결과가 상담사의 수정 내용을 덮어쓰는 흐름을 제어할 필요가 있었습니다.
+한 회차 안에 AI 가 만든 값, 상담사가 고친 값, 승인된 기록이 함께 있습니다. 원문을 확정하기 전에 분석을 요청하거나, 재분석이 상담사의 수정을 덮어쓰거나, 승인한 기록이 조용히 바뀌면 '사람이 확인했다' 는 말이 의미를 잃습니다.
 
 ### 구현
 
-- Session의 허용된 상태 전이를 정의하고 API 요청 시 검사합니다.
-- 전사 수정 시 새 버전을 생성하고 AI 결과에 입력 전사 버전을 저장합니다.
-- 상담사가 수정한 요약은 재분석 시 보존합니다.
-- 승인된 요약의 수정과 중복 승인을 차단하고 수정·승인 작업을 기록합니다.
+- 회차 상태 8단계와 실패 2종 사이에 허용되는 이동을 [한 파일][state-machine]에 정의하고, 상태를 바꾸는 서비스 코드가 이 표로 검사합니다.
+- 원문을 고치면 새 버전이 생기고, AI 분석은 자신이 읽은 원문 버전을 기록합니다.
+- 상담사가 고친 요약은 재분석이 덮어쓰지 않습니다.
+- 승인한 요약과 일지는 바로 고칠 수 없습니다. '승인 풀기' 를 거쳐 고친 뒤 다시 승인합니다([#54][pr54]).
 
 ### 검증
 
-원문 확정 전 분석 거부, 분석 버전 추적, 상담사 수정본 보존, 승인 후 수정 차단을 테스트합니다.
+로그인부터 승인까지 한 번에 도는 [흐름 테스트][t-e2e], [요약 검수 테스트][t-summary](재분석 뒤 수정본 보존 · 승인 뒤 수정 거절 · 승인 풀기 뒤 다시 승인), [분석 테스트][t-analysis].
 
-[상태 전이 코드](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/app/core/state_machine.py) · [요약 검수 테스트](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/tests/test_summary_review.py) · [분석 버전 추적 테스트](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/tests/test_analysis.py#L185)
-
-## 사례 2. 외부 STT·AI와 분리한 API 개발과 검증
+## 사례 2. 팀원이 만든 AI 모듈을 같은 계약 뒤에 연결하기
 
 ### 문제
 
-팀별 모듈의 개발 일정과 외부 API의 응답·비용·실패 여부에 관계없이 Backend의 핵심 흐름을 검증할 수 있어야 했습니다.
+STT 와 AI 분석은 다른 팀원이 만들었고, 석 달 동안 구현이 여러 번 바뀌었습니다. 외부 API 는 느리고, 실패하고, 비용이 듭니다. 그래도 Backend 는 따로 개발하고 검증할 수 있어야 했고, 모듈이 바뀌어도 화면이 받는 응답은 같아야 했습니다.
 
 ### 구현
 
-- STT·AI 호출을 어댑터로 분리하고 Mock Provider를 제공합니다.
-- Pydantic으로 전사와 AI 출력 규격을 검증합니다.
-- 처리 요청은 202와 상태를 반환하고, 후속 조회로 진행 상황을 확인합니다.
-- Provider 실패·시간 초과·잘못된 출력에 대해 오류 코드와 상태를 남기는 경로를 구현했습니다.
+- **설정 값 하나로 구현을 고르는 [어댑터][ai-adapter].** `AI_PROVIDER=mock | pipeline | langgraph | modeling`. 결과는 같은 Pydantic 계약으로 검증한 뒤 저장하고, 실제 모델 결과에서 근거 발화(`segment_id`)를 댈 수 없는 위험 항목은 저장 전에 뺍니다.
+- **LangGraph Agent 를 흐름의 맨 위가 아니라 어댑터 안에 뒀습니다([#10][pr10]).** 회차가 어느 단계인지는 DB 의 상태 하나만 정답이어야 하기 때문입니다. STT 는 분 단위로 걸리고 중간에 상담사 검수가 있어 그래프에 넣지 않았습니다. 그래프는 `가리기 → 분석 → 위험 추출 → (근거가 부족하면 검색 → 재분석) → 보고` 이고, 근거 판정은 조건부 엣지로, 재분석은 횟수 상한으로 묶었습니다. ([그래프][agent-graph] · [설계 문서][plan-agent])
+- **운영 잠금.** 상담 원문이 가려지지 않은 채 외부로 나갈 수 있는 경로는 운영 설정에서 서버가 시작을 거부합니다. 켜려면 허용 설정을 따로 적어야 합니다([#43][pr43] · [#50][pr50]).
+- **시간 초과와 늦은 결과.** 분석 요청은 `202` 로 받고 화면이 상태를 조회합니다. 제한 시간을 넘기면 `AI_TIMEOUT` 으로 마감하고, 이미 실패로 마감한 회차를 늦게 끝난 분석이 덮어쓰지 않도록 '아직 그 작업을 기다리는 회차일 때만' 저장합니다([#62][pr62] · [#68][pr68]).
+- **먼저 필요한 값부터 저장.** 5분 녹음의 분석에 56 ~ 79초가 걸려 다음 화면이 늦게 떴습니다. 설계 제안서([#152][pr152])를 올려 팀이 확인하게 하고, 위험 신호 확인에 필요한 값을 먼저 저장해 회차를 넘기고 문서 초안은 뒤에 채우도록 바꿨습니다. 초안만 실패한 경우의 상태도 따로 뒀습니다([#154][pr154]).
 
-### 검증과 한계
+### 검증
 
-외부 API 키 없이 업로드 → 전사 → 원문 검수 → AI → 요약 승인 흐름을 테스트합니다. 오류 응답과 실패 후 재시도도 확인합니다.
+외부 API 없이 가짜 모듈로 확인합니다. [LangGraph 어댑터][t-lg] · [그래프][t-graph] · [modeling 어댑터][t-modeling] · [늦은 결과 버리기][t-late] · [먼저 저장][t-signals].
 
-현재 MVP는 BackgroundTasks와 Polling을 사용합니다. 별도 작업 큐의 내구성이나 프로세스 재시작 후 자동 복구를 보장하는 구조는 아니며, 실제 Provider 모듈의 오류 전달은 통합 단계에서 추가 검증하고 있습니다.
+### 지금 상태
 
-[STT 어댑터](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/app/adapters/stt_adapter.py) · [AI 어댑터](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/app/adapters/ai_adapter.py) · [실패·재시도 테스트](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/tests/test_stt_transcript.py#L190)
+LangGraph 는 구조 · 분기 · 재시도 상한 · '가리기 전에는 외부 호출 금지' 검사까지 만들었고 노드 본문은 비어 있습니다. 실제 분석 경로는 팀원의 modeling 파이프라인을 어댑터로 연결한 것입니다.
 
-## 검증 현황
+## 사례 3. 코드 리뷰에서 찾은 오류를 재현 테스트부터 고치기
 
-2026-09-04, Python 3.12.14 환경에서 통합 커밋 `24f366c6efd1aea4b471f0b9030fb720249b11b9`를 기준으로 확인한 결과입니다.
+테스트 커버리지를 재서 한 번도 실행되지 않던 코드를 찾고, 그 코드를 읽어 실제 오류 4건을 확인했습니다. 네 건 모두 실패하는 재현 테스트를 먼저 만든 뒤 고쳤습니다([#13][pr13]).
 
-- Backend pytest: 130개 통과
-- 팀 STT·AI `tests/`: 32개 통과
-- Backend ruff: 통과
-- 해당 커밋의 [GitHub Actions](https://github.com/jeongin721/I-SPOT/actions/runs/33827773719): 성공
+| 문제 | 고친 방법 |
+| --- | --- |
+| 운영에서 저장소에 공개된 기본 JWT 키로 서버가 뜸 | 운영 설정이면 공개된 값과 32자 미만 키를 거부해 시작하지 않음 |
+| 분석 · STT 요청이 동시에 두 번 통과(두 번 누르기, 재시도) | `UPDATE … WHERE status = 읽은 상태` 로 먼저 온 요청만 통과시키고 나머지는 `409`. 행 잠금 대신 조건부 UPDATE 를 쓴 것은 SQLite 와 PostgreSQL 에서 똑같이 동작해 테스트로 확인할 수 있기 때문 |
+| 원문을 동시에 고치면 규약 밖의 `500` | 버전 중복을 잡아 `409` 로 응답. 먼저 저장한 수정은 그대로 남음 |
+| 처리 중에 서버가 재시작하면 회차가 '처리 중' 에 계속 멈춤 | 제한 시간 + 60초를 넘긴 '처리 중' 은 조회 · 재요청 때 실패로 마감해 다시 시도할 수 있게 함. 서버 시작 때 한꺼번에 정리하지 않은 것은, 여러 프로세스로 띄우면 다른 프로세스가 처리 중인 작업까지 실패로 만들기 때문 |
 
-테스트 개수는 검증 범위를 설명하기 위한 수치입니다. 실제 외부 STT·LLM 호출, 모델 품질, 전체 배포 환경의 검증은 별도로 진행해야 합니다. 팀 테스트를 포함한 집계이며 개인 단독 작성 건수는 아닙니다.
+검증: [설정 검사][t-config] · [동시 요청][t-concurrency] · [멈춘 처리][t-stale].
 
-재실행 방법과 환경 변수는 [Backend README](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/README.md), 프론트엔드 연동 규격은 [API Contract](https://github.com/jeongin721/I-SPOT/blob/24f366c6efd1aea4b471f0b9030fb720249b11b9/backend/docs/API_CONTRACT.md)를 참고할 수 있습니다.
+같은 방식으로 이어서 고친 것: 감사 로그의 접속 IP 를 요청 헤더로 속이지 못하게([#25][pr25]), NUL 글자와 깨진 유니코드 입력을 `422` 로 거절([#63][pr63]), 다시 요청한 작업을 멈춤 판정이 마감하지 않게([#68][pr68]).
 
-## 진행 중인 통합 과제
+## 사례 4. 개인 식별 정보 보호
 
-- 실제 STT 모듈의 실패 전달, Provider 설정과 화자 정보 보존 검증
-- 브라우저 녹음 형식과 STT 입력 형식 일치
-- STT·AI 코드를 포함한 통합 Docker와 CI 구성
-- 최신 AI 출력 규격과 Backend·Frontend 간 호환성 합의
-- 프론트엔드에서 로그인부터 검수·승인까지 전체 흐름 확인
+### 문제
 
-위 항목은 점검 후 정리한 후속 작업이며, 해결 완료 성과로 집계하지 않습니다. 상세 경과는 [개발 기록](../logs/2026-09-04-ispot-integration-review.md)에 남깁니다.
+아동과 가족의 실명 · 생년월일을 다뤄야 합니다. DB 가 새거나, 로그에 남거나, 외부 AI 로 넘어가는 길을 각각 막아야 했습니다.
+
+### 구현
+
+- **저장([#127][pr127]).** AES-256-GCM 으로 암호화합니다. 값마다 새 nonce 를 쓰고, 인증 데이터에 사례 ID 와 칸 이름을 넣어 다른 사례 · 다른 칸으로 옮겨 붙인 암호문은 풀리지 않습니다. 저장 값에 키 이름을 넣어 키를 바꿀 수 있게 했고, 다시 암호화하는 스크립트를 함께 만들었습니다. ([암호화 모듈][pii-crypto])
+- **검색.** 이름으로 찾을 수 있도록 HMAC-SHA256 색인을 따로 두되, 정확히 같은 이름만 찾습니다. 색인 키가 암호화 키와 같으면 서버가 시작하지 않습니다.
+- **열람.** 실명은 일반 사례 응답에 싣지 않고 전용 API 로만 주며, 부를 때마다 열람 기록을 남깁니다. 기록에는 값이 아니라 칸 이름과 사례 ID 만 적습니다.
+- **외부 AI([#138][pr138]).** 상담 글을 외부 LLM 으로 보내기 전 이름을 가리는 단계에 사례의 등록 실명을 넘깁니다. 이름은 메모리에서만 풀어 씁니다.
+- **로그.** 서버 접속 기록에 쿼리 값을 남기지 않고([#64][pr64]), 오류 기록에서 예외 문구를 뺍니다([#68][pr68]). 상담 발화가 로그로 새지 않게 하기 위해서입니다.
+- **운영.** 운영 서버는 키가 없으면 시작하지 않고, 배포 스크립트가 그 전에 멈춥니다.
+
+### 검증
+
+[실명 저장 · 열람][t-pii] · [외부 AI 가리기][t-known] · [접속 기록][t-accesslog] · [오류 기록][t-logtext]. 상담 본문 칸의 암호화는 팀원이 이어서 구현했습니다.
+
+## 사례 5. 계정 보안과 가입 승인
+
+- **로그인 판정([#19][pr19]).** 비밀번호 5회 실패 시 잠금, 60일 미접속 시 휴면, 임시 비밀번호는 72시간, 최근 비밀번호 3개 재사용 금지. 계정 상태는 비밀번호가 맞은 뒤에만 알려 줍니다. 먼저 알려 주면 등록된 이메일인지 알아내는 단서가 되기 때문입니다. 잠긴 계정은 맞는 비밀번호에도 같은 `401` 을 받습니다.
+- **토큰 무효화.** 비밀번호 변경 · 강제 로그아웃 · 역할 변경 때 토큰 버전을 올려 다른 기기의 토큰을 끊습니다.
+- **마지막 관리자 보호.** 쓸 수 있는 관리자가 한 명뿐이면 그 계정의 비활성화와 역할 변경을 막습니다.
+- **감사 로그.** 로그인 성공과 실패를 접속 IP 와 함께 남기고, 요청 헤더로 IP 를 속이지 못하게 했습니다([#25][pr25]).
+- **회원가입([#139][pr139]).** 이메일 인증번호 → 대기 신청 → 관리자 승인 순서이고, 신청만으로는 계정이 생기지 않습니다. 인증번호는 해시로 저장하고 횟수와 시간 제한을 두며, 이미 있는 계정에도 같은 응답을 줍니다. 기본은 꺼져 있습니다.
+
+검증: [계정 상태][t-account] · [로그인 경합][t-auth-races] · [비밀번호 규칙][t-password] · [가입][t-signup] · [가입 경합][t-signup-races].
+
+## 사례 6. 테스트 · CI · 배포
+
+- **두 DB 에서 테스트([#28][pr28]).** 운영 DB 는 PostgreSQL 인데 테스트는 SQLite 로만 돌고 있었습니다. 같은 테스트를 PostgreSQL 에서도 돌리는 CI 작업을 추가했습니다. 테스트는 표를 비우므로, 주소의 DB 이름과 실제로 연결된 DB 이름(`current_database()`)이 모두 `_test` 로 끝나야 시작합니다. 접속 옵션(`?dbname=`)으로 개발 DB 에 붙는 빈틈은 리뷰에서 재현해 막았습니다. ([보호 장치][db-guard])
+- **CI.** Backend 는 `pytest (SQLite)` · `pytest (PostgreSQL)` · 실행 의존성 검사 · 마이그레이션 검사 · 비밀 값 검사 다섯 작업입니다([워크플로][ci-backend]). 화면은 `tsc` 와 빌드를 검사합니다([#30][pr30]).
+- **배포([#42][pr42] · [#76][pr76] · [#79][pr79]).** AWS 서버 한 대에 Docker 로 Backend 를, Caddy 로 화면과 HTTPS 를 올리는 [스크립트][deploy-script]입니다. 다섯 단계 중 하나라도 실패하면 멈추고, 받은 `main` 에서 스크립트 자신이 바뀌었으면 새 판으로 다시 시작합니다. GPU 서버에서는 모델이 GPU 를 쓰도록 빌드 옵션을 뒀습니다.
+
+2026-11-27 `main` 의 [CI 실행 기록][ci-run]: PostgreSQL 2,284개 통과 · 1개 건너뜀, SQLite 2,281개 통과 · 4개 건너뜀.
+
+## 상담사 웹 연결
+
+Backend 만으로는 흐름이 끝까지 도는지 알 수 없어, 화면을 API 에 연결하는 일도 맡았습니다.
+
+- 요청 · 오류 규약 · 토큰을 한곳에서 다루는 [client][cw-client], API 계약과 맞춘 [타입][cw-types], 화면별 데이터 훅.
+- 로그인부터 상담일지 승인까지 화면 연결. 처음 화면은 [#23][pr23], 새로 바뀐 화면은 [#33][pr33] 부터 [#46][pr46] 사이의 연결 PR 들입니다.
+- **늦게 온 응답이 화면을 덮는 문제([#58][pr58]).** 저장 · 승인 요청을 보낸 뒤 회차나 로그인이 바뀌면, 늦게 도착한 응답이 다른 회차 · 다른 계정의 화면에 반영되거나 다음 요청으로 이어졌습니다. 요청할 때 `대상 · 세대 · 토큰` 을 묶은 표를 잡고, 응답이 왔을 때 셋이 모두 같을 때만 반영하는 [공통 장치][cw-remote]로 막았습니다.
+
+## 일하는 방식
+
+- **계약이 바뀌는 일은 제안서 먼저.** 변경 이유 · 영향 · 권장안을 문서로 올려 다른 담당자가 확인할 수 있게 했습니다(예: [위험 필드 제안서][proposal-risk], [#152][pr152] → [#154][pr154]).
+- **오류 수정은 재현 테스트 먼저.** 고치기 전에 실패하는 것을 확인하고 고쳤습니다.
+- **PR 설명에 범위를 밝힘.** 다른 담당자가 알아야 할 변경, 실행한 검증과 하지 않은 검증을 나눠 적었습니다.
+- **위험한 경로는 기본으로 잠금.** 설정이 빠지면 켜지지 않고 서버가 시작을 거부하게 했습니다.
+
+## 한계와 남은 과제
+
+- 작업 큐가 없습니다. STT · AI 처리는 같은 프로세스의 BackgroundTasks 로 돌아, 처리 중에 재시작하면 작업이 사라집니다. 지금은 멈춤 판정으로 실패 처리한 뒤 다시 시도하게 합니다.
+- 실제 상담 데이터로 검증하지 않았습니다. 개발과 시연은 가상 사례로 했고, 모델 품질 평가는 팀원 담당 영역입니다.
+- 음성 파일은 서버 디스크에 저장합니다. 객체 저장소로 옮기지 않았습니다.
+- LangGraph Agent 는 구조만 있고 노드 본문이 비어 있습니다.
+- modeling 경로는 외부로 보내기 전 가리기가 완전하지 않아 운영 설정에서 기본으로 잠겨 있습니다.
 
 ## 개발 도구 활용
 
-개발과 문서화 과정에서 AI 코딩 도구를 활용했습니다. 이 문서와 2026-09-04 산출물 점검도 AI 도구의 도움을 받아 정리했습니다. 기여 근거는 연결된 코드·PR·테스트로 확인할 수 있도록 구성했습니다.
+개발 · 검증 · 문서화 전 과정에 AI 코딩 도구(Claude Code, 교차검증에 Codex)를 썼고, 커밋에 `Co-Authored-By` 로 표시돼 있습니다. 무엇을 만들지와 범위를 정하고, 팀과 계약을 합의하고, 재현 테스트 · 교차검증 · CI 결과를 보고 병합을 결정하는 일을 제가 했습니다. 이 문서도 AI 도구의 도움을 받아 정리했고, 수치와 링크는 저장소와 CI 기록에서 확인한 값입니다.
 
 [포트폴리오 홈으로](../README.md)
+
+[repo]: https://github.com/jeongin721/I-SPOT
+[commit]: https://github.com/jeongin721/I-SPOT/commit/d3410bb1f06d694f4c0453472e57b996d6911f61
+[backend]: https://github.com/jeongin721/I-SPOT/tree/d3410bb1f06d694f4c0453472e57b996d6911f61/backend
+[contract]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/docs/API_CONTRACT.md
+[my-prs]: https://github.com/jeongin721/I-SPOT/pulls?q=is%3Apr+author%3Anocap11+is%3Amerged
+[ci-run]: https://github.com/jeongin721/I-SPOT/actions/runs/45927367584
+
+[state-machine]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/core/state_machine.py
+[ai-adapter]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/adapters/ai_adapter.py
+[agent-graph]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/agent/graph.py
+[plan-agent]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/I-SPOT_DOCS/docs/PLAN_langgraph_agent.md
+[proposal-risk]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/I-SPOT_DOCS/docs/PROPOSAL_risk_fields.md
+[pii-crypto]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/app/core/pii_crypto.py
+[db-guard]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/db_guard.py
+[ci-backend]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/.github/workflows/backend-ci.yml
+[deploy-script]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/deploy/web-deploy.sh
+[cw-client]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/api/client.ts
+[cw-types]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/api/types.ts
+[cw-remote]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/counselor-web/src/data/useRemote.ts
+
+[t-e2e]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_e2e_flow.py
+[t-summary]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_summary_review.py
+[t-analysis]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_analysis.py
+[t-lg]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_langgraph_adapter.py
+[t-graph]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_agent_graph.py
+[t-modeling]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_modeling_ai_adapter.py
+[t-late]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_analysis_late_results.py
+[t-signals]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_analysis_signals_first.py
+[t-config]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_config_security.py
+[t-concurrency]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_concurrency_guards.py
+[t-stale]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_stale_processing.py
+[t-pii]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_case_personal_info.py
+[t-known]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_ai_known_identifiers.py
+[t-accesslog]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_access_log_query.py
+[t-logtext]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_log_exception_text.py
+[t-account]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_account_state.py
+[t-auth-races]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_auth_races.py
+[t-password]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_password_policy.py
+[t-signup]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_signup.py
+[t-signup-races]: https://github.com/jeongin721/I-SPOT/blob/d3410bb1f06d694f4c0453472e57b996d6911f61/backend/tests/test_signup_races.py
+
+[pr10]: https://github.com/jeongin721/I-SPOT/pull/10
+[pr13]: https://github.com/jeongin721/I-SPOT/pull/13
+[pr19]: https://github.com/jeongin721/I-SPOT/pull/19
+[pr23]: https://github.com/jeongin721/I-SPOT/pull/23
+[pr25]: https://github.com/jeongin721/I-SPOT/pull/25
+[pr28]: https://github.com/jeongin721/I-SPOT/pull/28
+[pr30]: https://github.com/jeongin721/I-SPOT/pull/30
+[pr33]: https://github.com/jeongin721/I-SPOT/pull/33
+[pr42]: https://github.com/jeongin721/I-SPOT/pull/42
+[pr43]: https://github.com/jeongin721/I-SPOT/pull/43
+[pr46]: https://github.com/jeongin721/I-SPOT/pull/46
+[pr50]: https://github.com/jeongin721/I-SPOT/pull/50
+[pr54]: https://github.com/jeongin721/I-SPOT/pull/54
+[pr58]: https://github.com/jeongin721/I-SPOT/pull/58
+[pr62]: https://github.com/jeongin721/I-SPOT/pull/62
+[pr63]: https://github.com/jeongin721/I-SPOT/pull/63
+[pr64]: https://github.com/jeongin721/I-SPOT/pull/64
+[pr68]: https://github.com/jeongin721/I-SPOT/pull/68
+[pr76]: https://github.com/jeongin721/I-SPOT/pull/76
+[pr79]: https://github.com/jeongin721/I-SPOT/pull/79
+[pr127]: https://github.com/jeongin721/I-SPOT/pull/127
+[pr138]: https://github.com/jeongin721/I-SPOT/pull/138
+[pr139]: https://github.com/jeongin721/I-SPOT/pull/139
+[pr152]: https://github.com/jeongin721/I-SPOT/pull/152
+[pr154]: https://github.com/jeongin721/I-SPOT/pull/154
